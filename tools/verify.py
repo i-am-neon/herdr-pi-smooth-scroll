@@ -99,11 +99,10 @@ def check(lab):
 
 
 def record(lab):
-    """Replay small signed pixel deltas. Use only native window captures."""
-    import math
+    """Capture the reference screenshots and a short pair of flicks."""
+    from demo import record_flicks
+
     mode = lab.info["mode"]
-    folder = lab.home / "movie"
-    folder.mkdir()
     # The same position in each appearance shows a prompt, code and output.
     lab.probe(-1014)
     time.sleep(.15)
@@ -112,26 +111,8 @@ def record(lab):
     sp.run(["magick", str(lab.home / "example.png"), "-resize", "1100x>", "-strip",
             str(screenshot)], check=True)
     lab.probe(1014)
-    if mode != "dark":
-        return
-    frames = []
-    previous = 0
-    for i in range(73):
-        distance = round(520 * (1 - math.cos(math.pi * i / 72)))
-        state = lab.probe(previous - distance)
-        assert abs(state["max"] - state["y"] - distance) < .1, state
-        previous = distance
-        name = f"step-{i:03}.png"
-        lab.shot(str(folder / name))
-        frames.append(name)
-    lab.probe(previous)
-    sequence = [frames[0]] * 12 + frames + [frames[-1]] * 20 + frames[::-1]
-    for i, name in enumerate(sequence):
-        (folder / f"frame-{i:03}.png").symlink_to(name)
-    sp.run(["ffmpeg", "-loglevel", "error", "-y", "-framerate", "30", "-i", "frame-%03d.png",
-            "-filter_complex", "scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];"
-            "[b][p]paletteuse=dither=none:diff_mode=rectangle", "-loop", "0", str(ROOT / "docs/glide.gif")],
-           cwd=folder, check=True)
+    if mode == "dark":
+        record_flicks(lab)
 
 
 if __name__ == "__main__":

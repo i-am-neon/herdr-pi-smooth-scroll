@@ -14,7 +14,7 @@ Native, pixel-level scrolling for **live Pi conversations** in Herdr on macOS. R
 
 ![A live Pi conversation scrolling smoothly above the fixed composer in Herdr](docs/glide.gif)
 
-*Native Herdr captures from an offline fixture, replayed at 30 fps. [Dark](docs/dark.png) · [Light](docs/light.png) · [How we test](docs/testing.md)*
+*Two short flicks in an offline Pi session. The GIF replays native Herdr frames at 50 fps. [Dark](docs/dark.png) · [Light](docs/light.png) · [How we test](docs/testing.md)*
 
 ## Install
 
