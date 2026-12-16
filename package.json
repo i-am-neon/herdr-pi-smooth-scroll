@@ -1,0 +1,27 @@
+{
+  "name": "herdr-pi-smooth-scroll",
+  "version": "0.1.0",
+  "description": "Smooth transcript scrolling for Pi in Herdr on macOS",
+  "type": "module",
+  "private": true,
+  "keywords": [
+    "pi-package",
+    "herdr",
+    "macos"
+  ],
+  "pi": {
+    "extensions": [
+      "./pi/index.js"
+    ]
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "check": "npm test && sh tools/check-mod.sh",
+    "verify": "npm run check && python3 tools/verify.py",
+    "demo": "npm run check && python3 tools/verify.py --demo"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/i-am-neon/herdr-pi-smooth-scroll.git"
+  }
+}
