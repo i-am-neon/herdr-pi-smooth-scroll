@@ -1,10 +1,6 @@
-# Herdr + Pi Smooth Scroll
+# ![Herdr + Pi Smooth Scroll](preview.png)
 
 Native, pixel-level scrolling for **live Pi conversations** in Herdr on macOS. Read earlier messages while you draft your next reply.
-
-![A live Pi conversation scrolling smoothly above the fixed composer in Herdr](docs/glide.gif)
-
-*Native Herdr captures from an offline fixture, replayed at 30 fps. [Dark](docs/dark.png) · [Light](docs/light.png) · [How we test](docs/testing.md)*
 
 ## Features
 
@@ -13,6 +9,12 @@ Native, pixel-level scrolling for **live Pi conversations** in Herdr on macOS. R
 - **Follow live replies** automatically at the bottom. Scroll up to keep your place while Pi continues writing.
 - **Navigate by keyboard** with <kbd>Page Up</kbd> and <kbd>Page Down</kbd>. Press <kbd>Ctrl</kbd> + <kbd>End</kbd> to jump to the latest output and resume following.
 - **Skim long conversations** by dragging the scrollbar. Drag across text and release to copy it.
+
+## Demo
+
+![A live Pi conversation scrolling smoothly above the fixed composer in Herdr](docs/glide.gif)
+
+*Native Herdr captures from an offline fixture, replayed at 30 fps. [Dark](docs/dark.png) · [Light](docs/light.png) · [How we test](docs/testing.md)*
 
 ## Install
 
