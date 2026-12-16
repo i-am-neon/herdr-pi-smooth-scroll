@@ -108,8 +108,9 @@ def record(lab):
     lab.probe(-1014)
     time.sleep(.15)
     lab.shot("example.png")
+    screenshot = ROOT / ("preview.png" if mode == "dark" else "docs/light.png")
     sp.run(["magick", str(lab.home / "example.png"), "-resize", "1100x>", "-strip",
-            str(ROOT / f"docs/{mode}.png")], check=True)
+            str(screenshot)], check=True)
     lab.probe(1014)
     if mode != "dark":
         return

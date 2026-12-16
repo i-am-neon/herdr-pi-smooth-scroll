@@ -126,7 +126,7 @@ class Lab:
         mod = self.app / "mods/glide"
         mod.mkdir(parents=True)
         for file in ("main.js", "mod.json"):
-            shutil.copy(ROOT / "herdr/glide" / file, mod)
+            shutil.copy(ROOT / "mods/glide" / file, mod)
 
         self.instrument()
         for name, values in {

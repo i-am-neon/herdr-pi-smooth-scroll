@@ -1,36 +1,39 @@
 # Herdr + Pi Smooth Scroll
 
-Scroll the **live Pi conversation** by pixels in the Herdr Mac app. The transcript moves under your fingers while Pi’s own composer stays put. New replies follow the bottom until you scroll up to read.
+Native, pixel-level scrolling for **live Pi conversations** in Herdr on macOS. Read earlier messages while you draft your next reply.
 
-![Trackpad-sized movements in a live Pi transcript with the composer fixed below](docs/glide.gif)
+![A live Pi conversation scrolling smoothly above the fixed composer in Herdr](docs/glide.gif)
 
-*Native Herdr captures from an offline fixture, replayed at 30 fps. [Dark](docs/dark.png) · [Light](docs/light.png) · [How we test](docs/testing.md)*
+*Native Herdr captures from an offline fixture, replayed at 30 fps. [Dark](preview.png) · [Light](docs/light.png) · [How we test](docs/testing.md)*
+
+## Features
+
+- **Scroll by the pixel** with a slow two-finger drag, or flick to coast with macOS trackpad momentum.
+- **Keep typing as you scroll** with Pi’s composer fixed at the bottom and your draft in view.
+- **Follow live replies** automatically at the bottom. Scroll up to keep your place while Pi continues writing.
+- **Navigate by keyboard** with <kbd>Page Up</kbd> and <kbd>Page Down</kbd>. Press <kbd>Ctrl</kbd> + <kbd>End</kbd> to jump to the latest output and resume following.
+- **Skim long conversations** by dragging the scrollbar. Drag across text and release to copy it.
 
 ## Install
 
-Tested with Herdr App 0.1.21, herdr-core 0.1.23, Pi 1.10.0 and Node 22 on macOS. Use Pi’s **fullscreen** mode and a personal Herdr layout with one active-tab block. If you use a built-in layout, clone it in Herdr first.
+The Herdr mod and its companion Pi extension work together. Both are in this repo. See the [Herdr recipe](RECIPE.md) for the layout and behavior.
 
-Run these commands in this checkout. Replace `personal-terminals` with your layout name from `herdr-app status`.
+Tested with Herdr App 0.1.21, herdr-core 0.1.23, Pi 1.10.0 and Node 22 on macOS. The layout installer requires Python 3. Use Pi’s **fullscreen** mode and a personal Herdr layout with one active-tab block. If you use a built-in layout, clone it in Herdr first.
+
+Replace `personal-terminals` with your layout name from `herdr-app status`.
 
 ```sh
+git clone https://github.com/i-am-neon/herdr-pi-smooth-scroll.git
+cd herdr-pi-smooth-scroll
 pi install "$PWD"
 python3 tools/layout.py personal-terminals
 ```
 
-The second command backs up your layout and existing mod files, installs the mod, then wraps the active-tab block. Keep the checkout in place. Pi loads the extension from it. Start Pi or run `/reload` in an existing session.
+The layout installer backs up your layout and existing mod files, installs the mod, then wraps the active-tab block. Keep the checkout in place. Pi loads the extension from it. Start Pi or run `/reload` in an existing session.
 
-## Use
+Native scrolling starts automatically in a single local Pi pane. In a split layout, zoom the Pi pane to activate it. Other programs, unzoomed splits, transcript search and Pi overlays use the original terminal layout.
 
-| Action | Result |
-| --- | --- |
-| Scroll over the conversation | Move in pixel increments with the trackpad, including momentum. |
-| Drag the scrollbar | Skim a long session. |
-| Drag across text | Select and copy on release. |
-| Page Up / Page Down | Move by a screen with some overlap. |
-| Ctrl + End | Return to the latest output and resume following. |
-| `/glide off` · `/glide on` | Use the original terminal or restore native scrolling for this session. |
-
-Native scrolling starts automatically in a single local Pi pane. Zoom a split pane to use it there. Other programs, unzoomed splits, transcript search and Pi overlays use the original terminal layout. No reader shortcut is needed.
+Use `/glide off` to switch back to the original terminal for this session and `/glide on` to restore native scrolling.
 
 ## How it works
 

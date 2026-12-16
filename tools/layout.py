@@ -61,7 +61,7 @@ if __name__ == "__main__":
     (backup / path.name).write_bytes(original)
     print("Backup", backup)
     if not args.remove:
-        source = Path(__file__).resolve().parents[1] / "herdr/glide"
+        source = Path(__file__).resolve().parents[1] / "mods/glide"
         mod = app / "mods/glide"
         mod.mkdir(parents=True, exist_ok=True)
         for name in ("main.js", "mod.json"):
