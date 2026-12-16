@@ -127,6 +127,7 @@ class Lab:
         mod.mkdir(parents=True)
         for file in ("main.js", "mod.json"):
             shutil.copy(ROOT / "herdr/glide" / file, mod)
+
         self.instrument()
         for name, values in {
             "dark": "17191f e7ebf2 20232b a0acbe 9cc6ff 333a48 344967",
@@ -145,6 +146,10 @@ class Lab:
                 children=[dict(type="block", id="tabs", content=dict(mod="terminals-bar"),
                                window_drag=True, size=dict(px=44)),
                           dict(type="block", id="work", content=dict(tab="active"))]))
+        from layout import integrate
+        for appearance in ("dark", "light"):
+            path = self.app / f"layouts/{appearance}.json"
+            write(path, integrate(json.loads(path.read_text())))
         write(self.app / "shared.json", {"frame.welcomed": "finished", "layout": mode})
         write(self.app / "window.json", dict(state="windowed", bounds=[70, 62, width, 720]))
         write(self.app / "update-notes.json",
@@ -179,14 +184,6 @@ class Lab:
         wait(lambda: "Offline demo" in self.screen())
         time.sleep(0.4)
         self.verify()
-
-    def frames(self):
-        return [json.loads(line) for line in (self.home / "frames.jsonl").read_text().splitlines()]
-
-    def wheel(self, n):
-        write(self.home / "pending", dict(button=64 if n < 0 else 65, count=abs(n)))
-        (self.home / "pending").replace(self.home / "wheel")
-        wait(lambda: not (self.home / "wheel").exists(), 3)
 
     def key(self, key):
         self.do("terminal.send_key", keys=key, terminal=self.terminal)
@@ -237,19 +234,13 @@ if __name__ == "__main__":
     elif action == "shot":
         lab.verify()
         lab.shot("shot.png")
-    elif action == "reader":
-        lab.verify()
-        lab.do("terminal.send_key", keys="ctrl-shift-y", terminal=lab.terminal)
     elif action == "wheel":
         lab.verify()
-        lab.wheel(int(args[0]))
+        print(lab.probe(float(args[0])))
     elif action == "probe":
-        print(lab.probe(*args))
-    elif action == "dismiss":
-        if lab.status()["overlays"] == ["glide"]:
-            lab.do("overlay.close")
+        print(lab.probe())
     elif action == "key":
         lab.verify()
         lab.key(args[0])
     else:
-        raise SystemExit("Use open [dark|light] [width], status, key KEY, wheel ROWS, reader, probe [KEY], dismiss, shot or close")
+        raise SystemExit("Use open [dark|light] [width], status, key KEY, wheel PIXELS, probe, shot or close")

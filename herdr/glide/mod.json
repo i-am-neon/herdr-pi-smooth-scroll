@@ -1,5 +1,1 @@
-{
-  "place": "none",
-  "title": "Herdr + Pi Smooth Scroll",
-  "overlay": { "kind": "dialog", "width": 0.94, "height": 0.92 }
-}
+{ "place": "none", "title": "Herdr + Pi Smooth Scroll" }

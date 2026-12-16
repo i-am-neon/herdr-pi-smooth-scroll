@@ -1,100 +1,252 @@
 import { View, div } from "gpui-kit";
-import { h_flex, v_flex, Scrollbar, VirtualListScrollHandle, v_virtual_list } from "gpui-base";
-import { checking, closeOverlay, exec, focused, home, props, settings, theme } from "herdr";
+import { h_flex } from "gpui-base";
+import { Buffer } from "buffer";
+import { connect } from "net";
+import { checking, focused, home, panes, props, readTextFile, run, settings, theme } from "herdr";
 
-const ROW = 24;
-
-function columns(text) {
-  let width = 0;
-  for (const char of text) {
-    if (/\p{Mark}/u.test(char)) continue;
-    width += /[\p{Ideographic}\p{Extended_Pictographic}ぁ-ヿ가-힣！-～]/u.test(char) ? 2 : 1;
-  }
-  return width;
-}
-
-export default class Glide extends View {
+export default class Conversation extends View {
   init(_, cx) {
-    this.scroll = VirtualListScrollHandle.new();
-    this.handle = cx.focus_handle();
     this.rows = [];
-    this.message = "Opening transcript…";
-    if (checking()) return;
-    const id = focused()?.terminal;
-    this.handle.focus();
+    this.height = this.y = 0;
+    this.line = 21;
+    this.follow = true;
+    this.original = props()?.original;
+    if (checking()) {
+      // Exercise event registration and the row builder in herdr-app check.
+      this.live = true;
+      this.height = 200;
+      this.rows = [{ spans: [["Check", null, true]] }];
+      return;
+    }
+    if (!this.original) return;
+    this.show(false);
+    // Hidden or covered tabs can change without a paint. Retest liveness
+    // slowly there. Visible tab changes also schedule sync from render().
+    cx.timer.every(1000, cx => this.sync(cx));
+    this.sync(cx);
+  }
+
+  show(live, rows = 6) {
+    const s = settings();
+    const padding = s.terminal_padding;
+    const vertical = Array.isArray(padding) ? padding[0] : padding || 0;
+    const px = Math.ceil(Math.max(5, rows) * (s.font_size || 15) * 1.48 * (s.terminal_line_height || 1) + 2 * vertical);
+    if (live === this.live && (!live || px === this.px)) return;
+    this.live = live;
+    this.px = px;
+    run("layout.select", { stack: "glide-base", child: live ? "glide-input" : this.original });
+    run("layout.resize", { id: "glide-base", ...(live ? { px } : { weight: 1 }) });
+    run("layout.resize", { id: "glide-body", ...(live ? { weight: 1 } : { px: 1 }) });
+  }
+
+  target() {
+    const f = focused();
+    const active = panes().filter(p => p.tab === f?.tab);
+    const pane = active.find(p => p.pane === f?.pane);
+    if (pane?.app !== "pi" || (active.length !== 1 && !pane.zoomed)) return;
+    if (f.terminal === pane.terminal && /^t[a-z0-9]+$/i.test(f.terminal)) return f.terminal;
+  }
+
+  close() {
+    try { this.peer?.socket?.close(); } catch {}
+    this.peer = undefined;
+  }
+
+  sync(cx) {
+    const id = this.target();
+    if (this.peer?.id === id) return;
+    if (id && this.retry === id && Date.now() < this.retryAt) return;
+    this.close();
+    this.rows = [];
+    this.follow = true;
+    this.show(false);
+    this.selection = this.drag = undefined;
+    cx.notify();
+    if (!id) return;
+    const peer = this.peer = { id };
     cx.spawn(async cx => {
       try {
-        if (!/^t[a-z0-9]+$/i.test(id ?? "")) throw new Error();
-        const result = await exec("/usr/bin/nc", ["-d", "-U", home() + "/.pi/glide/" + id + ".sock"], { timeout: 3500 });
-        const data = JSON.parse(result.stdout);
-        this.rows = data.rows;
-        this.width = this.rows.reduce((max, row) =>
-          Math.max(max, row.spans.reduce((sum, [text]) => sum + columns(text), 0)), 0);
-        this.message = "Empty transcript";
-        if (data.end) this.scroll.scroll_to_bottom();
-        else this.pendingTop = data.top;
-      } catch {
-        this.message = "Open this reader with /glide in a local Pi pane.";
+        const info = await readTextFile(home() + "/.pi/glide/" + id + ".json");
+        if (!info || this.peer !== peer) return;
+        const { port, key } = JSON.parse(info);
+        const socket = peer.socket = await connect("127.0.0.1", port);
+        if (this.peer !== peer) return;
+        await socket.write(key + "\n");
+        let data = "";
+        while (this.peer === peer) {
+          const bytes = await socket.read(65536);
+          if (!bytes || !bytes.length) break;
+          // Buffer complete UTF-8 frames, even across a split code point.
+          data += Buffer.from(bytes).toString("latin1");
+          let nl;
+          while ((nl = data.indexOf("\n")) !== -1) {
+            const frame = JSON.parse(Buffer.from(data.slice(0, nl), "latin1").toString("utf8"));
+            data = data.slice(nl + 1);
+            if (this.peer !== peer || this.target() !== id) return;
+            if (frame.pause) this.show(false);
+            if (frame.rows) {
+              if (frame.start > this.rows.length) throw Error("Transcript out of sync");
+              if (this.selection && this.selection[1].row >= frame.start) this.selection = undefined;
+              this.rows.length = frame.start;
+              for (const row of frame.rows) this.rows.push(row);
+              this.show(true, frame.height);
+              this.retry = undefined;
+            }
+            if (frame.top !== undefined) {
+              this.follow = frame.top === "end";
+              if (!this.follow) this.y = frame.top * this.line;
+            }
+            if (frame.lines) this.scroll(frame.lines * this.line, cx);
+            this.clamp();
+            cx.notify();
+          }
+        }
+      } catch (e) { console.log("glide", String(e)); }
+      finally {
+        try { peer.socket?.close(); } catch {}
+        if (this.peer === peer) {
+          this.retry = peer.id;
+          this.retryAt = Date.now() + 800;
+          this.peer = undefined;
+          this.rows = [];
+          this.show(false);
+          cx.notify();
+        }
       }
-      cx.notify();
     });
   }
 
-  // Herdr's default scroll_to_item only reveals an item if it is offscreen.
-  // Centering the middle row keeps the same top line as the terminal.
-  position(top, height) {
-    const middle = Math.max(0, Math.floor(height / (ROW * 2)));
-    const target = Math.min(this.rows.length - 1, Math.max(0, top) + middle);
-    if (target >= 0) this.scroll.scroll_to_item(target, "center");
+  max() { return Math.max(0, this.rows.length * this.line - this.height); }
+  clamp() {
+    this.y = this.follow ? this.max() : Math.max(0, Math.min(this.max(), this.y));
+  }
+  report(cx) {
+    if (this.reporting || !this.peer?.socket) return;
+    this.reporting = true;
+    cx.timer.after(60, cx => {
+      this.reporting = false;
+      if (!this.live || !this.peer?.socket || !this.height) return;
+      const socket = this.peer.socket;
+      const rows = Math.max(1, Math.floor(this.height / this.line));
+      const top = this.follow ? "end" : Math.floor(this.y / this.line);
+      cx.spawn(async () => {
+        try { await socket.write(JSON.stringify({ rows, top }) + "\n"); } catch {}
+      });
+    });
   }
 
-  move(key) {
-    const height = this.scroll.viewport_size().height;
-    const at = Math.round(this.scroll.offset().y / ROW);
-    const page = Math.max(1, Math.floor(height / ROW) - 2);
-    const step = { up: -1, down: 1, pageup: -page, pagedown: page, space: page }[key];
-    if (key === "escape") closeOverlay(props().overlay);
-    else if (key === "end") this.scroll.scroll_to_bottom();
-    else if (key === "home") this.scroll.scroll_to_item(0);
-    else if (step) this.position(at + step, height);
-    else return false;
-    return true;
+  wheel(event, cx) {
+    const s = settings();
+    const dy = event.delta_lines?.y != null ? event.delta_lines.y * this.line : event.delta.y / (s.zoom || 1);
+    if (dy) this.scroll(-dy * (s.terminal_scroll_speed || 1), cx);
+  }
+
+  scroll(pixels, cx) {
+    const next = Math.min(this.max(), Math.max(0, this.y + pixels));
+    if (next === this.y) return;
+    this.y = next;
+    this.follow = this.y >= this.max() - 0.01;
+    this.report(cx);
+    cx.notify();
+  }
+
+  point(x, y) {
+    const row = Math.min(this.rows.length - 1, Math.max(0, Math.floor((this.y + y) / this.line)));
+    return { row, col: Math.max(0, Math.round((x - this.pad) / this.cell)) };
+  }
+
+  select(a, b, cx) {
+    this.selection = a.row < b.row || (a.row === b.row && a.col < b.col) ? [a, b] : [b, a];
+    cx.notify();
+  }
+
+  release(cx) {
+    if (this.drag?.start && this.selection) {
+      const [a, b] = this.selection;
+      const text = this.rows.slice(a.row, b.row + 1).map(({ spans }, i) => {
+        const line = spans.map(span => span[0]).join("");
+        return Array.from(line).slice(i ? 0 : a.col, a.row + i === b.row ? b.col : undefined).join("");
+      }).join("\n");
+      if (text) cx.write_to_clipboard(text);
+    }
+    this.drag = undefined;
+  }
+
+  row({ spans, background }, index, t) {
+    let item = h_flex().absolute().top(index * this.line - this.y).left(0).w_full().h(this.line)
+      .items_center().bg(background ?? t.background).whitespace_nowrap().pl(this.pad);
+    if (this.selection) {
+      const [a,b] = this.selection;
+      if (index >= a.row && index <= b.row) {
+        const left = index === a.row ? a.col : 0;
+        const right = index === b.row ? b.col : spans.reduce((n, span) => n + Array.from(span[0]).length, 0);
+        if (right > left) item = item.child(div().absolute().left(this.pad + left * this.cell)
+          .w((right - left) * this.cell).h(this.line).bg(t.selection ?? t.selected));
+      }
+    }
+    return item.children(spans.map(([text, color, bold]) => div().flex_none()
+      .text_color(color ?? t.terminal_foreground ?? t.foreground)
+      .when(bold, el => el.font_bold()).child(text)));
   }
 
   render(cx) {
-    const t = theme();
-    const button = (label, key) => div().id(key).cursor_pointer().px(8).py(4).rounded(5)
-      .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground))
-      .on_click((_, cx) => { this.move(key); cx.notify(); }).child(label);
-    const row = ({ spans, background }, index) => h_flex().w_full().h(ROW)
-      .items_center().bg(background ?? t.background).whitespace_nowrap()
-      .child(div().w(50).flex_none().text_size(11).text_color(t.dim).text_right().pr(12)
-        .child(String(index + 1)))
-      .children(spans.map(([text, color, bold]) => div().flex_none().text_color(color ?? t.foreground)
-        .when(bold, el => el.font_bold()).child(text)));
-    return v_flex().id("glide").size_full().track_focus(this.handle)
-      .bg(t.background).text_color(t.foreground).text_size(13)
-      .on_key_down((event, cx) => {
-        if (this.move(event.key)) { cx.stop_propagation(); cx.notify(); }
+    if (this.original && this.peer?.id !== this.target() && !this.scheduled) {
+      this.scheduled = true;
+      cx.timer.after(1, cx => { this.scheduled = false; this.sync(cx); });
+    }
+    const t = theme(), s = settings();
+    const size = s.font_size || 15;
+    this.line = Math.round(size * 1.42 * (s.terminal_line_height || 1));
+    const bg = t.background;
+    this.pad = Array.isArray(s.terminal_padding) ? s.terminal_padding[1] : s.terminal_padding ?? 10;
+    this.cell = size * 0.6;
+    if (!this.live || (!checking() && this.peer?.id !== this.target())) return div().size_full().bg(bg);
+    this.clamp();
+    const first = Math.floor(this.y / this.line);
+    const rows = this.rows.slice(first, first + Math.ceil(this.height / this.line) + 1);
+    const thumb = Math.max(24, this.height * this.height / (this.rows.length * this.line || 1));
+    return div().id("pi-live").size_full().relative().overflow_hidden().bg(bg)
+      .font_family("JetBrains Mono").text_size(size).cursor_text()
+      .on_mouse_down("left", (e, cx) => {
+        if (!e.local_position || !this.rows.length) return;
+        cx.stop_propagation();
+        const zoom = settings().zoom || 1;
+        const x = e.local_position.x / zoom, y = e.local_position.y / zoom;
+        if (x > this.width - 12 && this.max()) {
+          const top = (this.height - thumb) * this.y / this.max();
+          const offset = y >= top && y <= top + thumb ? y - top : thumb / 2;
+          this.drag = { offset };
+          this.scroll((y - offset) * this.max() / Math.max(1, this.height - thumb) - this.y, cx);
+        } else {
+          const start = this.point(x, y);
+          this.drag = { start };
+          this.select(start, start, cx);
+        }
       })
-      .child(h_flex().h(44).flex_none().items_center().px(16).gap(8).bg(t.surface)
-        .border_b(1).border_color(t.border)
-        .child(div().font_semibold().child("Herdr + Pi Smooth Scroll"))
-        .child(div().flex_1().text_color(t.muted).child("Pi   /   " + this.rows.length + " lines"))
-        .child(button("Top", "home")).child(button("Latest", "end")).child(button("Esc", "escape")))
-      .child(!this.rows.length ? div().p(24).child(this.message) :
-        div().flex_1().min_h(0).relative().font_family("JetBrains Mono").text_size(14)
-          .id("reader").on_size_change((size, cx) => {
-            if (this.pendingTop === undefined || !size.height) return;
-            this.position(this.pendingTop, size.height / settings().zoom);
-            this.pendingTop = undefined;
-            cx.notify();
-          })
-          .child(div().id("glide-x").size_full().overflow_x_scrollbar()
-            .child(div().w_full().min_w(this.width * 8.6 + 72).h_full()
-              .child(v_virtual_list("glide-rows", this.rows.length, ROW, i => String(i),
-                range => this.rows.slice(range.start, range.end).map((line, i) => row(line, range.start + i)))
-                .track_scroll(this.scroll).size_full())))
-          .child(Scrollbar.vertical("glide-rows").viewport_from_layout().absolute().inset_0()));
+      .on_mouse_move((e, cx) => {
+        if (!this.drag || e.pressed_button !== "left") return;
+        const zoom = settings().zoom || 1;
+        const y = e.local_position.y / zoom;
+        if (this.drag.start) this.select(this.drag.start, this.point(e.local_position.x / zoom, y), cx);
+        else this.scroll((y - this.drag.offset) * this.max() / Math.max(1, this.height - thumb) - this.y, cx);
+      })
+      .on_window_mouse_up("left", (_, cx) => this.release(cx))
+      .on_mouse_down_out((_, cx) => {
+        if (this.selection) { this.selection = undefined; cx.notify(); }
+      })
+      .on_size_change((sz, cx) => {
+        this.width = sz.width / (settings().zoom || 1);
+        this.height = sz.height / (settings().zoom || 1);
+        this.clamp();
+        this.report(cx);
+        cx.notify();
+      })
+      .on_scroll_wheel((event, cx) => {
+        cx.stop_propagation();
+        this.wheel(event, cx);
+      })
+      .children(rows.map((row, i) => this.row(row, first + i, t)))
+      .when(this.max() > 0, el => el.child(div().absolute().right(3).top((this.height - thumb) * this.y / this.max())
+        .w(4).h(thumb).rounded(2).bg(t.muted).opacity(0.55).cursor_pointer()));
   }
 }

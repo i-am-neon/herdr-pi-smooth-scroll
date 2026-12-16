@@ -1,54 +1,52 @@
 # Herdr + Pi Smooth Scroll
 
-Smooth scrolling for Pi in the Herdr Mac app.
+Scroll the **live Pi conversation** by pixels in the Herdr Mac app. The transcript moves under your fingers while Pi’s own composer stays put. New replies follow the bottom until you scroll up to read.
 
-Scroll through a long answer without losing your place. The Pi extension eases wheel bursts and page jumps in the live terminal. Press **Ctrl + Shift + Y** to read the same transcript in a native Herdr panel with pixel scrolling. **Esc** returns to your draft.
+![Trackpad-sized movements in a live Pi transcript with the composer fixed below](docs/glide.gif)
 
-![Scrolling through a Pi coding session in Herdr, opening the reader and returning to the prompt](docs/glide.gif)
-
-*Real Herdr window, offline session. The GIF replays captured positions at 25 fps. [Dark](docs/dark.png) · [Light](docs/light.png) · [How we test](docs/testing.md)*
+*Native Herdr captures from an offline fixture, replayed at 30 fps. [Dark](docs/dark.png) · [Light](docs/light.png) · [How we test](docs/testing.md)*
 
 ## Install
 
-Tested on macOS with Herdr App 0.1.21, herdr-core 0.1.23, Pi 1.10.0 and Node 22. The reader needs a local Herdr pane with `herdr-app` on its PATH.
+Tested with Herdr App 0.1.21, herdr-core 0.1.23, Pi 1.10.0 and Node 22 on macOS. Use Pi’s **fullscreen** mode and a personal Herdr layout with one active-tab block. If you use a built-in layout, clone it in Herdr first.
 
-Clone the project and install both parts.
+Run these commands in this checkout. Replace `personal-terminals` with your layout name from `herdr-app status`.
 
 ```sh
-git clone https://github.com/i-am-neon/herdr-pi-smooth-scroll.git &&
-  cd herdr-pi-smooth-scroll &&
-  mod="${HERDR_APP_HOME:-$HOME/.config/herdr-app}/mods/glide" &&
-  mkdir -p "$(dirname "$mod")" &&
-  mkdir "$mod" &&
-  cp herdr/glide/main.js herdr/glide/mod.json "$mod/" &&
-  pi install "$PWD"
+pi install "$PWD"
+python3 tools/layout.py personal-terminals
 ```
 
-Start Pi in Herdr or run `/reload` in an existing session. Use Pi’s **fullscreen** mode. Keep the checkout in place because Pi loads the extension directly from it. The install stops if a mod named `glide` already exists.
+The second command backs up your layout and existing mod files, installs the mod, then wraps the active-tab block. Keep the checkout in place. Pi loads the extension from it. Start Pi or run `/reload` in an existing session.
 
 ## Use
 
-| In Pi | What happens |
+| Action | Result |
 | --- | --- |
-| Trackpad or wheel | The first row moves immediately. Bursts ease out over 96 ms. Reverse direction to cancel the tail. |
-| Page Up / Page Down | Move Pi’s usual page distance over 168 ms. |
-| `/glide` or **Ctrl + Shift + Y** | Open the native reader at your current position. |
-| `/glide off` · `/glide on` | Toggle easing for this session. The reader stays available. |
+| Scroll over the conversation | Move in pixel increments with the trackpad, including momentum. |
+| Drag the scrollbar | Skim a long session. |
+| Drag across text | Select and copy on release. |
+| Page Up / Page Down | Move by a screen with some overlap. |
+| Ctrl + End | Return to the latest output and resume following. |
+| `/glide off` · `/glide on` | Use the original terminal or restore native scrolling for this session. |
 
-In the reader, use the trackpad, scrollbar, arrow keys, Page Up or Page Down. **Top** and **Latest** jump to either end. **Esc** closes the panel without moving Pi.
+Native scrolling starts automatically in a single local Pi pane. Zoom a split pane to use it there. Other programs, unzoomed splits, transcript search and Pi overlays use the original terminal layout. No reader shortcut is needed.
 
-### Two ways to scroll
+## How it works
 
-Pi’s terminal draws whole rows. The extension spreads movement across frames and leaves Pi in charge of selection, search, input routing and following new output. It uses Pi 1.10’s fullscreen renderer internals, which can change between releases.
+The Pi extension sends the rendered transcript and subsequent changes to a native Herdr view. The view draws only visible rows and applies the trackpad offset before rounding to display pixels. The terminal below it runs Pi’s editor, status and footer. Changing tabs disconnects the view and returns the transcript to Pi.
 
-The native reader uses Herdr’s virtual list. It shows a **snapshot** of the rendered transcript, including code colors and tool output. Reopen it for new output. It keeps the terminal’s line breaks and omits inline images and link targets. Use Pi for editing, copying and search.
+The connection uses an ephemeral loopback TCP port with a per-session random key. A private file under `~/.pi/glide` holds the connection details. The bridge keeps transcript content in memory. It sends neither the editor buffer nor link targets.
 
-Only opening the reader transfers transcript text. The extension sends it once over a local Unix socket under `~/.pi/glide`. The mod reads it with macOS’s `/usr/bin/nc`. No transcript file, network service or API key is required. The reader accepts up to 7 MiB of formatted data.
+The extension uses Pi 1.10 fullscreen internals. Native text preserves line breaks, truecolor and bold. Inline images, clickable links and precise selection of complex Unicode clusters have limitations. Use `/glide off` for the full terminal renderer.
 
-## Try it without installing
+## Test or remove
 
-Run `python3 tools/lab.py open dark` for a disposable Herdr window with a sample conversation. Close it with `python3 tools/lab.py close`. See [Testing](docs/testing.md) for prerequisites, measurements and demo capture.
+Run `npm run verify` for [the offline checks](docs/testing.md). To remove the integration, run these commands in the checkout, then restart Pi.
 
-## Remove
+```sh
+python3 tools/layout.py personal-terminals --remove
+pi remove "$PWD"
+```
 
-From this checkout, run `pi remove "$PWD"`. Move the `glide` folder out of Herdr’s `mods` directory and restart Pi.
+The layout command unwraps the original tab block and leaves the inactive mod folder in place. You can move `glide` out of Herdr’s `mods` folder once no layout references it.

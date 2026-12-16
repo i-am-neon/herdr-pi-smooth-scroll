@@ -1,6 +1,6 @@
 {
   "name": "herdr-pi-smooth-scroll",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Smooth transcript scrolling for Pi in Herdr on macOS",
   "type": "module",
   "private": true,
@@ -11,7 +11,7 @@
   ],
   "pi": {
     "extensions": [
-      "./pi/index.js"
+      "./pi/live.js"
     ]
   },
   "scripts": {
