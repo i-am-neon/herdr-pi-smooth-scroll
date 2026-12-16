@@ -2,13 +2,13 @@
 
 Scroll a live Pi conversation by the pixel in Herdr for macOS. Flick the trackpad to skim a long reply, then stop on a line of code and keep typing in Pi’s fixed composer. New text follows the bottom until you scroll up to read.
 
-![Herdr + Pi Smooth Scroll](preview.png)
+![Herdr + Pi Smooth Scroll with two mint light trails on a black trackpad](preview.png)
 
 ## What you see
 
 Keep the existing tabs, sidebar and window controls. Inside the active Pi pane, give the conversation all the space above Pi’s editor, status and footer. Let the editor grow with a multiline draft. A thin scrollbar on the right shows where you are.
 
-Use JetBrains Mono at Herdr’s terminal font size. At 15 px with normal line spacing, rows are 21 px high. Match the terminal’s horizontal padding and the current theme. Keep Pi’s line breaks, message backgrounds, bold text and truecolor code. The preview uses a dark background (#17191f) and light text (#e7ebf2).
+Use JetBrains Mono at Herdr’s terminal font size. At 15 px with normal line spacing, rows are 21 px high. Match the terminal’s horizontal padding and the current theme. Keep Pi’s line breaks, message backgrounds, bold text and truecolor code. The [dark mode screenshot](docs/dark.png) shows a dark background (#17191f) and light text (#e7ebf2).
 
 ## How it behaves
 
