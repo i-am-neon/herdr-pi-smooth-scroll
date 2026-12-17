@@ -2,7 +2,7 @@ import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { Buffer } from "buffer";
 import { connect } from "net";
-import { checking, focused, home, panes, props, readTextFile, run, settings, theme } from "herdr";
+import { checking, focused, home, nextCommand, panes, props, readTextFile, run, settings, theme } from "herdr";
 
 export default class Conversation extends View {
   init(_, cx) {
@@ -10,7 +10,9 @@ export default class Conversation extends View {
     this.height = this.y = 0;
     this.line = 21;
     this.follow = true;
-    this.original = props()?.original;
+    const config = props();
+    this.original = config?.original;
+    this.composer = config?.composer;
     if (checking()) {
       // Exercise event registration and the row builder in herdr-app check.
       this.live = true;
@@ -18,7 +20,18 @@ export default class Conversation extends View {
       this.rows = [{ spans: [["Check", null, true]] }];
       return;
     }
-    if (!this.original) return;
+    if (!this.original && !this.composer) return;
+    // Herdr broadcasts mod commands to both copies. Drain both queues, but
+    // only the live conversation for this terminal may apply the movement.
+    cx.spawn(async cx => {
+      for (;;) {
+        const [action, id, amount] = (await nextCommand()).split(":");
+        if (action !== "wheel" || !this.live || this.peer?.id !== id) continue;
+        const pixels = Number(amount);
+        if (Number.isFinite(pixels) && this.target() === id) this.scroll(pixels, cx);
+      }
+    });
+    if (this.composer) return;
     this.show(false);
     // Hidden or covered tabs can change without a paint. Retest liveness
     // slowly there. Visible tab changes also schedule sync from render().
@@ -74,7 +87,14 @@ export default class Conversation extends View {
         await socket.write(key + "\n");
         let data = "";
         while (this.peer === peer) {
-          const bytes = await socket.read(65536);
+          let bytes;
+          try { bytes = await socket.read(65536); }
+          catch (error) {
+            // Herdr times out a read after 30 quiet seconds. Keep the
+            // viewport and wheel handler mounted while the user reads.
+            if (error.message === "socket read failed: timed out") continue;
+            throw error;
+          }
           if (!bytes || !bytes.length) break;
           // Buffer complete UTF-8 frames, even across a split code point.
           data += Buffer.from(bytes).toString("latin1");
@@ -138,7 +158,11 @@ export default class Conversation extends View {
   wheel(event, cx) {
     const s = settings();
     const dy = event.delta_lines?.y != null ? event.delta_lines.y * this.line : event.delta.y / (s.zoom || 1);
-    if (dy) this.scroll(-dy * (s.terminal_scroll_speed || 1), cx);
+    if (!dy) return;
+    const pixels = -dy * (s.terminal_scroll_speed || 1);
+    if (!this.composer) return this.scroll(pixels, cx);
+    const id = this.target();
+    if (id) run(`glide.wheel:${id}:${pixels}`);
   }
 
   scroll(pixels, cx) {
@@ -197,6 +221,18 @@ export default class Conversation extends View {
     const t = theme(), s = settings();
     const size = s.font_size || 15;
     this.line = Math.round(size * 1.42 * (s.terminal_line_height || 1));
+    const onWheel = (event, cx) => {
+      cx.stop_propagation();
+      this.wheel(event, cx);
+    };
+    // The input stack clips this transparent hit area to the dock. Anchor
+    // it at the bottom so it covers growing drafts without taking a row.
+    if (this.composer) {
+      if (!this.target()) return div();
+      const height = window.viewport_size().height / (s.zoom || 1);
+      return div().size_full().relative().child(div().absolute().bottom(0).left(0)
+        .w_full().h(height).on_scroll_wheel(onWheel));
+    }
     const bg = t.background;
     this.pad = Array.isArray(s.terminal_padding) ? s.terminal_padding[1] : s.terminal_padding ?? 10;
     this.cell = size * 0.6;
@@ -241,10 +277,7 @@ export default class Conversation extends View {
         this.report(cx);
         cx.notify();
       })
-      .on_scroll_wheel((event, cx) => {
-        cx.stop_propagation();
-        this.wheel(event, cx);
-      })
+      .on_scroll_wheel(onWheel)
       .children(rows.map((row, i) => this.row(row, first + i, t)))
       .when(this.max() > 0, el => el.child(div().absolute().right(3).top((this.height - thumb) * this.y / this.max())
         .w(4).h(thumb).rounded(2).bg(t.muted).opacity(0.55).cursor_pointer()));

@@ -37,21 +37,62 @@ def check(lab):
     def pixels(path):
         return sp.check_output(["magick", str(path), "-crop", f"{w}x{h}+{int(14*scale)}+{int(60*scale)}",
                                 "-depth", "8", "gray:-"])
-    a = pixels(original)
-    shifted = lab.probe(-7)
-    assert shifted["y"] == start["y"] - 7 and not shifted["follow"]
-    time.sleep(.1)
-    b = pixels(shot("seven"))
-    span = w * (h - int(start["line"] * scale))
-    def errors(offset):
-        return sum(x != y for x, y in zip(a[:span:11], b[offset*w:offset*w+span:11]))
-    matches = [errors(i) for i in range(int(start["line"] * scale))]
-    best = matches.index(min(matches))
-    assert best == 7 * scale and matches[best] < matches[0] * .1, matches
-    print(f'{best} captured pixels for 7 points on a {start["line"]} point row', flush=True)
+    pointer = "--pointer" in sys.argv
+    center = lab.info["width"] // 2
+    # The fixture has a 44-point tab bar. Aim inside the actual editor row,
+    # excluding the top border, padding and footer.
+    editor_y = 44 + start["height"] + 57
+
+    def seven_points(region, before, position, y):
+        if pointer:
+            lab.pointer(center, y, 7)
+        elif region == "composer":
+            assert lab.probe(-7, composer=True)["terminal"] == lab.terminal
+        else:
+            lab.probe(-7)
+        time.sleep(.1)
+        state = lab.probe()
+        assert state["y"] == position - 7 and not state["follow"], (region, position, state)
+        a = pixels(before)
+        b = pixels(shot("seven-" + region))
+        span = w * (h - int(start["line"] * scale))
+        def errors(offset):
+            return sum(x != y for x, y in zip(a[:span:11], b[offset*w:offset*w+span:11]))
+        matches = [errors(i) for i in range(int(start["line"] * scale))]
+        best = matches.index(min(matches))
+        assert best == 7 * scale and matches[best] < matches[0] * .1, (region, matches)
+        print(f'{region}: {best} captured pixels for 7 points on a {start["line"]} point row', flush=True)
+        return state
+
+    shifted = seven_points("chat", original, start["y"], 44 + start["height"] / 2)
     keys(*"draft")
     wait(lambda: "draft" in lab.screen())
     assert lab.probe()["y"] == shifted["y"]
+    moved = seven_points("composer", shot("draft"), shifted["y"], editor_y)
+    assert "draft" in lab.screen()
+    if pointer:
+        # A click near the start must still reposition Pi's caret.
+        lab.pointer(34, editor_y, "click")
+        keys("x")
+        wait(lambda: "drxaft" in lab.screen())
+        keys("backspace", "end")
+        wait(lambda: "draft" in lab.screen())
+        for _ in range(4):
+            lab.key("shift-enter")
+            keys("z")
+        wait(lambda: lab.probe()["height"] < start["height"] - 60)
+        expanded = lab.probe()
+        assert expanded["y"] == moved["y"]
+        flick = [2, 5, 9, 8, 6, 4, 3, 2, 1]
+        lab.pointer(center, 44 + expanded["height"] + 72, *flick)
+        lab.pointer(center, 685, -5, -2)
+        time.sleep(.15)
+        assert lab.probe()["y"] == moved["y"] - sum(flick) + 7
+        assert "draft\nz\nz\nz\nz" in lab.screen()
+        shot("expanded")
+        keys(*(["backspace"] * 8))
+        wait(lambda: lab.probe()["height"] == start["height"])
+        print("Caret, multiline draft, flick and footer reversal passed", flush=True)
     keys(*(["backspace"] * 5))
     wait(lambda: "draft" not in lab.screen())
     lab.key("ctrl-end")

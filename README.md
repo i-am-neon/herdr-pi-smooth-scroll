@@ -4,7 +4,7 @@ Native, pixel-level scrolling for **live Pi conversations** in Herdr on macOS. R
 
 ## Features
 
-- **Scroll by the pixel** with a slow two-finger drag, or flick to coast with macOS trackpad momentum.
+- **Scroll by the pixel** over the conversation or the composer. Drag slowly with two fingers or flick to coast with macOS trackpad momentum.
 - **Keep typing as you scroll** with Pi’s composer fixed at the bottom and your draft in view.
 - **Follow live replies** automatically at the bottom. Scroll up to keep your place while Pi continues writing.
 - **Navigate by keyboard** with <kbd>Page Up</kbd> and <kbd>Page Down</kbd>. Press <kbd>Ctrl</kbd> + <kbd>End</kbd> to jump to the latest output and resume following.
@@ -32,6 +32,8 @@ python3 tools/layout.py personal-terminals
 ```
 
 The layout installer backs up your layout and existing mod files, installs the mod, then wraps the active-tab block. Keep the checkout in place. Pi loads the extension from it. Start Pi or run `/reload` in an existing session.
+
+To update an existing installation, pull the latest changes and rerun the layout command with the same layout name. It updates the mod and composer in place.
 
 Native scrolling starts automatically in a single local Pi pane. In a split layout, zoom the Pi pane to activate it. Other programs, unzoomed splits, transcript search and Pi overlays use the original terminal layout.
 

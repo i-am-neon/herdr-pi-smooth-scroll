@@ -34,10 +34,13 @@ glide-frame    column, no gap or resize handle
 ├─ glide-body  glide mod, props.original = original block ID
 └─ glide-base  stack
    ├─ original active-tab block
-   └─ glide-input  active tab for Pi’s composer and footer
+   └─ glide-input  stack with a zero-height glide header at the bottom
+      └─ glide-editor  active tab for Pi’s composer and footer
 ```
 
 Use `focused()` and `panes()` to find the local Pi terminal. Use `layout.select` and `layout.resize` to switch the stack and fit the editor. When disconnected, collapse the conversation to 1 px and restore the original tab. The mod has `place: "none"` and needs no global key bindings.
+
+Set `props.composer: true` on the input stack’s header mod. The stack gives it a separate slot from any existing pane header. Extend a transparent scroll target upwards from the bottom of the stack, clipped to the editor and footer. Forward wheel movement to the conversation for the same terminal before Herdr rounds it to whole rows. Leave clicks and typing with Pi.
 
 The companion extension in `pi/live.js` uses `pi/bridge.js` to keep Pi’s fullscreen document mounted and send the changed rows. Strip terminal controls with `pi/lines.js`. In the native view, apply the wheel delta to a pixel offset, clip at the viewport edges and draw only visible rows plus one for partial lines. Report the first visible row and viewport height back to Pi for keyboard navigation.
 
@@ -49,6 +52,6 @@ The companion extension in `pi/live.js` uses `pi/bridge.js` to keep Pi’s fulls
 
 ## Done when
 
-- In both dark and light mode, a 7-point drag moves the transcript by one third of a 21-point row. The editor stays still and keeps the draft.
+- In both dark and light mode, a 7-point drag over either the conversation or the editor moves the transcript by one third of a 21-point row. The editor stays still and keeps the draft.
 - An incoming reply leaves older text in place while you read. Return to the bottom and the next reply follows automatically.
 - Search, a switch to a shell tab and a return to Pi each show the expected view. The [offline checks](https://github.com/i-am-neon/herdr-pi-smooth-scroll/blob/main/docs/testing.md) exercise these transitions with a sample conversation.

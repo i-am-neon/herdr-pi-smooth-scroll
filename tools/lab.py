@@ -112,14 +112,28 @@ class Lab:
         (mod / "main.js").rename(mod / "glide.js")
         shutil.copy(ROOT / "tools/probe.js", mod / "main.js")
 
-    def probe(self, key=None):
+    def probe(self, key=None, composer=False):
         folder = self.app / "probe"
         req = str(time.monotonic_ns())
-        write(folder / "incoming", dict(id=req, key=key))
+        write(folder / "incoming", dict(id=req, key=key, composer=composer))
         (folder / "incoming").replace(folder / "request")
         result = folder / (req + ".json")
         wait(result.exists, 4)
         return json.loads(result.read_text())
+
+    def pointer(self, x, y, *events):
+        """Post precise wheel deltas or a click inside this fixture's window."""
+        tool = self.home / "pointer"
+        if not tool.exists():
+            # Prefer the SDK paired with the installed compiler. The newest
+            # SDK reported by xcrun can be ahead of the system linker.
+            sdk = Path(self.run("xcrun", "--show-sdk-path"))
+            paired = sdk.parent / "MacOSX.sdk"
+            sp.run(["xcrun", "clang", "-isysroot", paired if paired.exists() else sdk,
+                    "-fobjc-arc", "-framework", "AppKit", "-framework", "CoreGraphics",
+                    ROOT / "tools/pointer.m", "-o", tool], check=True)
+        assert self.status().get("agent") == self.terminal
+        sp.run([tool, str(self.info["pid"]), str(round(x)), str(round(y)), *map(str, events)], check=True)
 
     def open(self, mode, width):
         print("Test home", self.home, flush=True)
@@ -149,7 +163,15 @@ class Lab:
         from layout import integrate
         for appearance in ("dark", "light"):
             path = self.app / f"layouts/{appearance}.json"
-            write(path, integrate(json.loads(path.read_text())))
+            layout = json.loads(path.read_text())
+            if appearance == "dark":
+                # Match personal layouts that already own a pane header.
+                layout["children"][1]["content"]["pane"] = dict(lone=True, header=dict(
+                    content=dict(mod="terminals-pane"), height=38))
+            installed = integrate(layout)
+            assert integrate(installed) == installed
+            assert integrate(installed, remove=True) == layout
+            write(path, installed)
         write(self.app / "shared.json", {"frame.welcomed": "finished", "layout": mode})
         write(self.app / "window.json", dict(state="windowed", bounds=[70, 62, width, 720]))
         write(self.app / "update-notes.json",
